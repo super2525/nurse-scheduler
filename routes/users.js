@@ -249,23 +249,19 @@ router.get('/getUserInfo', auth, responseWrapper(async (req, res) => {
 
 router.post('/postUserInfo',auth, upload.single('avatar'), async (req, res) => {
   try {
-    const userId = req.body.userId; // ได้มาจาก token หรือ body
-    const { username, email, phone, preferences } = req.body;
-    const avatar = req.file ? `/uploads/${req.file.filename}` : null;
 
+    const avatar = req.file ? `/uploads/${req.file.filename}` : null;
     // 🔍 ตรวจสอบว่ามี user นี้อยู่หรือไม่
     const user = await User.findById(userId);
-    if (!user) {
-      return res.status(404).json({ result: 'fail', message: 'User not found' });
-    }
+    if (!user) {return res.status(404).json({ result: 'fail', message: 'User not found' });}
 
     // ✅ อัปเดตข้อมูลผู้ใช้
-    user.username = username || user.username;
-    user.displayName = username || user.displayName; // อัปเดต displayName ด้วย
+    user.username = req.body.username || user.username;
+    user.displayName = req.body.displayName || user.displayName; // อัปเดต displayName ด้วย
     user.fullName = req.body.fullName || user.fullName; 
-    user.email = email || user.email;
-    user.phone = phone || user.phone;
-    user.avatar = avatar || user.avatar;
+    user.email = req.body.email || user.email;
+    user.phone = req.body.phone || user.phone;
+    user.avatar = req.body.avatar || user.avatar;
     
     if (preferences) {
       user.preferences = preferences; // อัปเดต preferences ถ้ามี

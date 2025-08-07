@@ -1,32 +1,5 @@
 $(function () {
-  function showToast(type, message, duration = 2000) {
-    const container = document.getElementById("toast-container");
-    const toast = document.createElement("div");
-    toast.className = `toast ${type}`;
-
-    // Icon based on type
-    const icons = {
-      success: "✅",
-      error: "❌",
-      info: "ℹ️",
-    };
-
-    toast.innerHTML = `
-    <span class="icon">${icons[type] || ""}</span>
-    <span class="message">${message}</span>
-  `;
-
-    container.appendChild(toast);
-
-    setTimeout(() => toast.classList.add("show"), 10);
-
-    setTimeout(() => {
-      toast.classList.remove("show");
-      setTimeout(() => {
-        container.removeChild(toast);
-      }, 300);
-    }, duration);
-  }
+   
 
   function getToken() {
     return (
@@ -63,10 +36,10 @@ $(function () {
           `❌ POST ${functionName} failed:`,
           err.response?.data || err.message
         );
-        showToast("error", `POST ${functionName} failed: ${err.message}`);
+        DevExpress.ui.notify(`Error: ${err.response?.data?.message || err.message}`);  
         throw err.response?.data || err;
       });
-  };
+  }
 
   window.getByAxios = function (functionName, params) {
     const token = getToken();
@@ -270,22 +243,24 @@ $(function () {
                       },
                     })
                     .then((res) => {
-                      console.log("resCont Data:", res);
+                      
                       res = res.data;
                       if (res.result === "success") {
-                        showToast(
-                          "success",
-                          "Signup successful! Please login.",
-                          2000
-                        );
+                        DevExpress.ui.notify("Signup successful! Please check your email to confirm.","success",3000);
                         $("#signup-form").dxPopup("instance").hide();
                       } else {
-                        showToast("info", res.message || "Signup failed", 3000);
+                        DevExpress.ui.notify("Signup failed: " + res.message,                          "error",
+                          3000
+                        );
                       }
                     })
                     .catch((err) => {
-                      console.error("Signup error:", err);
-                      showToast("error", "Signup failed: " + err.message, 3000);
+                      
+                      DevExpress.ui.notify(
+                        "Signup failed: " + (err.response?.data?.message || err.message),
+                        "error",
+                        3000
+                      );
                     });
                 }
               },
@@ -432,17 +407,15 @@ $(function () {
                           avatar: res.avatar,
                         });
 
-                        DevExpress.ui.notify(
-                          { message: "Login successful!", type: "success" },
-                          { position: "center", direction: "up-push" }
+                        DevExpress.ui.notify({ message: "Login successful!", type: "success" },
+                          //{ position: "center", direction: "up-push" }
                         );
 
                         $("#login-form").dxPopup("instance").hide();
                       } else {
 
-                        DevExpress.ui.notify(
-                          { message: res.message, type: "warning" },
-                          { position: "center", direction: "up-push" }
+                        DevExpress.ui.notify({ message: res.message, type: "warning" },
+                          //{ position: "center", direction: "up-push" }
                         );
                       }
                       });

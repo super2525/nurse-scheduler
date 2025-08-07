@@ -15,7 +15,7 @@ const userSchema = new Schema({
   address: String,
   emailToken: { type: String },
   preferences: {
-    language: { type: String, enum: ['th', 'en'], default: 'th' },
+    language: { type: String, enum: ['Thai', 'English'], default: 'Thai' },
     timeFormat: { type: String, enum: ['12h', '24h'], default: '24h' },
     notifyBeforeShift: { type: Number, default: 30 }
   },
