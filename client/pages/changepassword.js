@@ -42,12 +42,11 @@ const popup = $("#changePasswordPopup").dxPopup({
 
 // เรียก API
 function sendPasswordChange(data) {
-  const token = localStorage.getItem("token");
+  
   fetch(BASE_URL + "/users/change-password", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: "Bearer " + token
     },
     body: JSON.stringify(data)
   })

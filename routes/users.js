@@ -252,7 +252,7 @@ router.post('/postUserInfo',auth, upload.single('avatar'), async (req, res) => {
 
     const avatar = req.file ? `/uploads/${req.file.filename}` : null;
     // 🔍 ตรวจสอบว่ามี user นี้อยู่หรือไม่
-    const user = await User.findById(userId);
+    const user = await User.findById(req.user.userId);
     if (!user) {return res.status(404).json({ result: 'fail', message: 'User not found' });}
 
     // ✅ อัปเดตข้อมูลผู้ใช้

@@ -1,69 +1,5 @@
 $(function () {
    
-
-  function getToken() {
-    return (
-      localStorage.getItem("token") ||
-      "eyJhbGciOiJIUzI1NiIsIn2QzZjdiNmI1ZmNmZSIsInVzZXJuYW1lIjoiZGQiLCJyb2xlIjoiTnVyc2UiLCJ"
-    );
-  }
-
-  window.postByAxios = async function (functionName, params) {
-    const token = getToken();
-    
-
-    const isFormData = params instanceof FormData;
-
-    // ตรวจสอบให้ functionName ขึ้นต้นด้วย /
-    if (functionName[0] !== "/") {
-      functionName = "/" + functionName;
-    }
-    return axios({
-      method: "POST",
-      url: `${BASE_URL}${functionName}`,
-      data: params,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": isFormData ? "multipart/form-data" : "application/json",
-      },
-    })
-      .then((res) => {
-        
-        return res.data;
-      })
-      .catch((err) => {
-        console.error(
-          `❌ POST ${functionName} failed:`,
-          err.response?.data || err.message
-        );
-        DevExpress.ui.notify(`Error: ${err.response?.data?.message || err.message}`);  
-        throw err.response?.data || err;
-      });
-  }
-
-  window.getByAxios = function (functionName, params) {
-    const token = getToken();
-    if (functionName[0] != "/") {
-      functionName = "/" + functionName; // is it correct?
-    }
-    return axios({
-      method: "GET",
-      url: `${BASE_URL}${functionName}`,
-      params,
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    })
-      .then((res) => res.data)
-      .catch((err) => {
-        console.error(
-          `❌ GET ${functionName} failed:`,
-          err.response?.data || err.message
-        );
-        throw err.response?.data || err;
-      });
-  };
-
   /*$("#view").load("./pages/inbox.html"); // first part to load */
   let $avatar;
   let isLogged = false;
@@ -226,46 +162,44 @@ $(function () {
                   formDataToSend.append("email", data.email);
                   formDataToSend.append("phone", data.phone);
                   formDataToSend.append("role", data.role);
+                  formDataToSend.append("displayName", data.displayName || data.username);
+                  formDataToSend.append("fullName", data.fullName || '');
+                  formDataToSend.append("address", data.address || '');                  
 
                   if (data.avatarFile) {
                     formDataToSend.append("avatar", data.avatarFile);
                   }
-                  const token = getToken();
+                  
                   const isFormData = formDataToSend instanceof FormData;
-
-                  axios
-                    .post(`${BASE_URL}/users/signup`, formDataToSend, {
-                      headers: {
-                        Authorization: `Bearer ${token}`,
-                        "Content-Type": isFormData
-                          ? "multipart/form-data"
-                          : "application/json",
-                      },
-                    })
-                    .then((res) => {
-                      
-                      res = res.data;
-                      if (res.result === "success") {
-                        DevExpress.ui.notify("Signup successful! Please check your email to confirm.","success",3000);
-                        $("#signup-form").dxPopup("instance").hide();
-                      } else {
-                        DevExpress.ui.notify("Signup failed: " + res.message,                          "error",
-                          3000
-                        );
-                      }
-                    })
-                    .catch((err) => {
-                      
-                      DevExpress.ui.notify(
-                        "Signup failed: " + (err.response?.data?.message || err.message),
-                        "error",
-                        3000
-                      );
+                try {
+                  const response = commonApi('/users/signup', 
+                    {
+                      method: 'POST',
+                      data: formDataToSend
                     });
+                  if (response.result === "success") {
+                    DevExpress.ui.notify(
+                      { message: "Signup successful!", type: "success" },
+                      { position: "center", direction: "up-push" }
+                    );
+                    $("#signup-form").dxPopup("instance").hide();
+                  } else {
+                    DevExpress.ui.notify(
+                      { message: response.message, type: "warning" },
+                      { position: "center", direction: "up-push" }
+                    );
+                  }
+                } catch (err) {
+                  DevExpress.ui.notify(
+                    "Signup failed: " + (err.message || err),
+                    "error",
+                    3000
+                  );
                 }
-              },
+              }
             },
           },
+        }
         ],
       });
     },
@@ -291,7 +225,7 @@ $(function () {
             },
             {
               id: 2,
-              text: "System Seetings",
+              text: "System Settings",
               icon: "checklist",
               filePath: "systemconfig",
             }
@@ -389,36 +323,34 @@ $(function () {
               buttonOptions: {
                 text: "Login",
                 type: "default",
-                onClick: function () {
+                onClick: async function () {
                   const form = $("#login-container").dxForm("instance");
                   const result = form.validate();
                   if (result.isValid) {
                     const data = form.option("formData");
                     try {
-                      postByAxios("/users/authenticate",form.option("formData")
-                      ).then((res) => {
-                        
-                        if (res.result === "success") {
-                        // ✅ Save token to localStorage
-                        localStorage.setItem("token", res.token);
-
-                        updateAccountButton({
-                          username: data.username,
-                          avatar: res.avatar,
+                      const response = await commonApi('/users/authenticate',
+                        {
+                          method: 'POST',
+                          data: {
+                            username: data.username,
+                            password: data.password
+                          }
                         });
-
-                        DevExpress.ui.notify({ message: "Login successful!", type: "success" },
-                          //{ position: "center", direction: "up-push" }
+                      if (response.result === "success") {
+                        localStorage.setItem("token", response.token);
+                        updateAccountButton({ username: data.username, avatar: response.avatar });
+                        DevExpress.ui.notify(
+                          { message: "Login successful!", type: "success" },
+                          { position: "center", direction: "up-push" }
                         );
-
                         $("#login-form").dxPopup("instance").hide();
                       } else {
-
-                        DevExpress.ui.notify({ message: res.message, type: "warning" },
-                          //{ position: "center", direction: "up-push" }
+                        DevExpress.ui.notify(
+                          { message: response.message, type: "warning" },
+                          { position: "center", direction: "up-push" }
                         );
                       }
-                      });
                     } catch (err) {
                       DevExpress.ui.notify(
                         "Invalid username or password",
