@@ -54,6 +54,7 @@ function sendPasswordChange(data) {
     .then((res) => {
       DevExpress.ui.notify(res.message, res.result === "success" ? "success" : "error", 2000);
       if (res.result === "success") popup.hide();
+      localStorage.setItem("token", "");
     })
     .catch((err) => {
       DevExpress.ui.notify("Something went wrong", "error", 2000);

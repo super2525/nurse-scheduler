@@ -350,6 +350,7 @@ $(function () {
                           { message: response.message, type: "warning" },
                           { position: "center", direction: "up-push" }
                         );
+                        localStorage.setItem("token", "");
                       }
                     } catch (err) {
                       DevExpress.ui.notify(
@@ -427,7 +428,7 @@ $(function () {
               $.getScript("./pages/changepassword.js");
             });
           } else {
-            const pageName = e.itemData.name.toLowerCase(); // ทำให้ชื่อไฟล์เป็นพิมพ์เล็ก
+            const pageName = e.itemData.name.toLowerCase().replace(/\s/g, ''); // แปลงชื่อเป็นตัวพิมพ์เล็กและลบช่องว่าง
             $("#view").load(`./pages/${pageName}.html`, function () {
               $.getScript(`./pages/${pageName}.js`);
             });

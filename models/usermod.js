@@ -1,5 +1,7 @@
-// models/User.js
+// D:\WEB_PROJ\server\models\usermod.js
+
 const mongoose = require('mongoose');
+const bcrypt = require('bcryptjs'); // <<< เพิ่มการ require bcryptjs ที่นี่
 const { Schema } = mongoose;
 
 const userSchema = new Schema({
@@ -25,6 +27,19 @@ const userSchema = new Schema({
     loginDevices: [String]
   }
 }, { timestamps: true });
+
+// --- เพิ่มส่วนนี้: Pre-save hook เพื่อ Hash รหัสผ่าน ---
+userSchema.pre('save', async function(next) {
+  // ตรวจสอบว่ามีการแก้ไขรหัสผ่าน (หรือเป็น User ใหม่) เท่านั้นถึงจะ Hash
+  // this.isModified('password') จะเป็น true ถ้า password ถูก set หรือเปลี่ยน
+  if (this.isModified('password')) {
+    // Hash รหัสผ่าน
+    const salt = await bcrypt.genSalt(10); // สร้าง salt (แนะนำ 10-12 rounds)
+    this.password = await bcrypt.hash(this.password, salt);
+  }
+  next(); // ไปยังขั้นตอนการ Save ถัดไป
+});
+// ----------------------------------------------------
 
 const User = mongoose.models.User || mongoose.model('User', userSchema);
 module.exports = User;
