@@ -9,7 +9,7 @@ const AuditLogSchema = new Schema({
   username: { type: String, index: true, sparse: true },                   // Username ผู้ใช้
   userRole: { type: String },                                              // บทบาทของผู้ใช้
   ipAddress: { type: String },                                             // IP Address ของผู้ใช้
-
+   
   // What (ทำอะไร)
   actionType: { type: String, required: true, index: true },               // ประเภทการกระทำ (e.g., 'LOGIN_SUCCESS', 'USER_UPDATE', 'CONFIG_CREATE', 'AUTH_FAILED')
   resourceType: { type: String, required: true, index: true },             // ทรัพยากรที่ถูกกระทำ (e.g., 'User', 'SystemConfig', 'Schedule', 'Auth')

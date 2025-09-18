@@ -8,7 +8,7 @@ module.exports = function (req, res, next) {
       message: "Access denied. No token provided"
     });
   }
-
+ 
   const token = authHeader.split(" ")[1];
 
   try {

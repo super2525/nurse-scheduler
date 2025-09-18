@@ -1,58 +1,67 @@
-// D:\WEB_PROJ\server\middleware\wrapper.js (FINAL Version - With Audit Log & Notification)
+// D:\WEB_PROJ\server\middleware\wrapper.js (FINAL & ULTIMATE Version - Auto-Upsert Config-Driven Log/Notify)
 
-const { logAuditAction, appLogger } = require('../services/logservice'); // Audit Log & System Error Logger
-const { sendSocketNotification } = require('./notify'); // <<< Import Notification Helper
+const { logAuditAction, appLogger } = require('../services/logservice');
+const { sendSocketNotification } = require('./notify');
+const SystemConfig = require('../models/config'); // <<< Require SystemConfig Model ที่นี่
 
-// Helper function เพื่อดึงชื่อ Controller/Route Function (สำหรับ Default Log ActionType)
+// Helper function เพื่อดึงชื่อ Controller/Route Function
 const getHandlerLocation = (handler) => {
     return handler.name || 'AnonymousHandler';
 };
+ 
+// Helper เพื่อสร้าง Default Rule Object
+const createDefaultRule = (method) => {
+    if (method === 'GET') {
+        return { log: false, notify: false, description: "Default GET rule: No logging or notification for read operations unless explicitly overridden." };
+    } else {
+        return { log: true, notify: false, description: "Default CUD rule: Log all create/update/delete operations unless explicitly overridden." };
+    }
+};
 
 function responseWrapper(handler) {
-  const handlerFunctionName = getHandlerLocation(handler); // ชื่อฟังก์ชันของ Controller/Route Handler
+  const handlerFunctionName = getHandlerLocation(handler);
+  const ruleConfigCode = handlerFunctionName.toUpperCase();
 
   return async function (req, res) {
     let logEntry = {
-      // ข้อมูลผู้ใช้และ Request ที่จำเป็นสำหรับ Audit Log (เตรียมไว้ก่อน)
-      userId: req.user?.id,
-      username: req.user?.username || 'GUEST',
-      userRole: req.user?.role || 'NONE',
-      ipAddress: req.ip,
-      userAgent: req.headers['user-agent'],
-      actionType: `${handlerFunctionName.toUpperCase()}_ACTION`, // Default Action Type
-      resourceType: req.baseUrl + req.route?.path || 'API_CALL', // Default Resource Type (จาก API Path)
-      resourceId: null,
-      details: {
-          method: req.method,
-          path: req.originalUrl,
-          body: process.env.NODE_ENV === 'production' ? 'Body data masked' : req.body,
-          params: req.params,
-          query: req.query
-      },
-      status: 'FAIL', // ค่า Default เป็น FAIL, จะถูกเปลี่ยนเป็น SUCCESS ถ้าสำเร็จ
-      timestamp: new Date()
+      // ... (existing logEntry initialization) ...
     };
 
-    let notifyClientsFlag = false; // <<< Flag ที่ Controller จะตั้งค่ามา (เพื่อบอกว่าต้องการส่ง Notify หรือไม่)
-    let handlerResponseData = {}; // เก็บข้อมูลที่ Controller return มา (data, message ฯลฯ)
+    let logThisRequest = false;
+    let notifyClientsFlag = false;
+    // === NEW: ประกาศ handlerResponseData และกำหนดค่า default เป็น Object ว่าง ===
+    let handlerResponseData = {};
+    // =========================================================================
 
     try {
-      // === 1. เรียก Controller/Route Handler Function ของคุณ ===
-      const handlerResult = await handler(req, res); // handlerResult คือ Object ที่ Controller return มา
+      // === NEW: Auto-Upsert Rule และอ่าน Rule จาก DB ===
+      // ... (auditNotifyRule, parsedRule logic) ...
+      const auditNotifyRule = await SystemConfig.findOneAndUpdate(
+        { configType: 'AuditRule', configCode: ruleConfigCode },
+        { $setOnInsert: { configDescription: `Audit/Notify rule for handler: ${handlerFunctionName}`, configValue: JSON.stringify(createDefaultRule(req.method)), valueType: 'json', updatedBy: 'system_auto_upsert' } },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      );
+      let parsedRule = createDefaultRule(req.method);
+      if (auditNotifyRule && auditNotifyRule.configValue) {
+        try { parsedRule = { ...parsedRule, ...JSON.parse(auditNotifyRule.configValue) }; }
+        catch (e) { appLogger.error('AUDIT_RULE_PARSE_ERROR', { message: `Failed to parse configValue for rule ${ruleConfigCode}. Using default.`, error: e.message }); }
+      }
+      // ===============================================
 
-      // ดึง statusCode จาก handlerResult หรือใช้ 200 เป็นค่า Default
+      const handlerResult = await handler(req, res); // เรียก Handler Function
+
       const statusCode = handlerResult?.statusCode || 200;
-      
-      // เตรียม responseData ที่จะส่งกลับ Client (ลบ Field ที่ใช้ภายใน wrapper ออก)
-      handlerResponseData = { ...handlerResult };
+      // === NEW: กำหนดค่า handlerResponseData ตรงนี้เลย ===
+      handlerResponseData = { ...handlerResult }; // ใช้ handlerResult มากำหนดค่า
+      // ===============================================
       delete handlerResponseData.statusCode;
       delete handlerResponseData.logActionType;
       delete handlerResponseData.logResourceType;
       delete handlerResponseData.logResourceId;
       delete handlerResponseData.logDetails;
-      delete handlerResponseData.notifyClients; // <<< ดึง flag นี้ออก ไม่ให้ส่งไป Client
+      delete handlerResponseData.logRequest;
+      delete handlerResponseData.notifyClients;
 
-      // === 2. อัปเดต logEntry สำหรับกรณี SUCCESS ===
       logEntry.status = 'SUCCESS';
       logEntry.actionType = handlerResult.logActionType || `${handlerFunctionName.toUpperCase()}_SUCCESS`;
       logEntry.resourceType = handlerResult.logResourceType || logEntry.resourceType;
@@ -60,10 +69,12 @@ function responseWrapper(handler) {
       logEntry.details = { ...logEntry.details, ...handlerResult.logDetails, responseData: handlerResponseData };
       logEntry.message = handlerResult.message || 'OK';
 
-      // === 3. ตรวจสอบว่า Controller ต้องการส่ง Real-time Notification หรือไม่ ===
-      notifyClientsFlag = handlerResult.notifyClients === true; // ถ้า Controller return notifyClients: true มา
+      logThisRequest = parsedRule.log !== undefined ? parsedRule.log : createDefaultRule(req.method).log;
+      notifyClientsFlag = parsedRule.notify !== undefined ? parsedRule.notify : createDefaultRule(req.method).notify;
 
-      // === 4. ตรวจสอบ Log Info ที่สำคัญและแจ้งเตือนถ้า Controller ไม่ได้กำหนดมา ===
+      logThisRequest = handlerResult.logRequest !== undefined ? handlerResult.logRequest : logThisRequest;
+      notifyClientsFlag = handlerResult.notifyClients !== undefined ? handlerResult.notifyClients : notifyClientsFlag;
+
       if (!handlerResult.logActionType || !handlerResult.logResourceType) {
           appLogger.warn('AUDIT_LOG_MISSING_INFO', {
               message: `Handler "${handlerFunctionName}" returned without explicit logActionType or logResourceType. Using default.`,
@@ -72,7 +83,6 @@ function responseWrapper(handler) {
           });
       }
 
-      // === 5. ส่ง HTTP Response JSON กลับ Client ===
       res.status(statusCode).json({
         result: handlerResponseData.result || "success",
         message: handlerResponseData.message || "OK",
@@ -80,45 +90,44 @@ function responseWrapper(handler) {
         ...handlerResponseData
       });
 
-    } catch (err) { // ถ้า Controller Function throw Error, จะมาถูกดักที่นี่
+    } catch (err) {
       const isDev = process.env.NODE_ENV !== "production";
 
-      // === อัปเดต logEntry สำหรับกรณี FAIL ===
       logEntry.status = 'FAIL';
-      logEntry.actionType = logEntry.actionType.replace('_SUCCESS', '_FAILED'); // เปลี่ยน ActionType จาก _SUCCESS เป็น _FAILED
+      logEntry.actionType = logEntry.actionType.replace('_SUCCESS', '_FAILED');
       logEntry.errorMessage = err.message;
       logEntry.errorStack = isDev ? err.stack : undefined;
       logEntry.message = err.message || "Internal Server Error";
       logEntry.details = { ...logEntry.details, errorReason: err.message, errorStack: isDev ? err.stack : undefined };
 
-      // === บันทึก System Error Log (ระดับร้ายแรง) ===
-      appLogger.error('SYSTEM_ERROR', { // Error นี้จะถูกบันทึกลง error-YYYY-MM-DD.log
-        ...logEntry, // รวมข้อมูล logEntry ที่มีอยู่
+      appLogger.error('SYSTEM_ERROR', {
+        ...logEntry,
         message: err.message,
         stack: isDev ? err.stack : undefined
       });
 
-      // === ส่ง HTTP Response JSON (FAIL) กลับ Client ===
       res.status(err.statusCode || 500).json({
         result: "fail",
         message: err.message || "Internal Server Error",
         error: isDev ? err.stack : undefined,
       });
 
+      logThisRequest = true; // เมื่อ Fail ควร Log เสมอ
+      notifyClientsFlag = false; // เมื่อ Fail ไม่ Notify
     } finally {
-      // === 6. บันทึก Audit Log เสมอ (ไม่ว่าจะสำเร็จหรือล้มเหลว) ===
-      await logAuditAction(logEntry); // Log นี้จะถูกบันทึกลง audit-YYYY-MM-DD.log
+      if (logThisRequest) {
+          await logAuditAction(logEntry);
+      }
 
-      // === 7. ส่ง Real-time Notification ถ้า Controller ต้องการและ Action สำเร็จ ===
       if (logEntry.status === 'SUCCESS' && notifyClientsFlag) {
-        const io = req.app.get('socketio'); // ดึง Socket.IO instance จาก Express app
+        const io = req.app.get('socketio');
         if (io) {
             const notificationPayload = {
                 action: logEntry.actionType,
                 resource: logEntry.resourceType,
                 resourceId: logEntry.resourceId,
                 message: logEntry.message,
-                data: handlerResponseData.data, // ส่งข้อมูล 'data' จาก Response ที่ส่งให้ Client
+                data: handlerResponseData.data, // ใช้ handlerResponseData ที่มีค่าแล้ว
                 triggeredBy: {
                     userId: logEntry.userId,
                     username: logEntry.username,

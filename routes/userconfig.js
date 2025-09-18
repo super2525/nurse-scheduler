@@ -13,7 +13,7 @@ router.get('/test-get', responseWrapper(async (req, res) => {
   return { statusCode: 200, message: "GET request successful", data: { key: "value" } };
 }));
 
-router.post('/save',auth, responseWrapper(async (req, res) => {
+router.post('/save',auth, responseWrapper(async function saveUser(req, res) {
     const userId = req.user.userId; // ได้มาจาก token
     const { token, settings } = req.body;   
     if (!token || !settings) {
@@ -36,7 +36,7 @@ router.post('/save',auth, responseWrapper(async (req, res) => {
     return { message: 'User configuration saved successfully', data: userConfig };
 }));
 
-router.get('/get',auth, responseWrapper(async (req, res) => {
+router.get('/get',auth, responseWrapper(async function getUser(req, res) {
   const userId = req.user.userId; // ได้มาจาก token
   // ดึงข้อมูล UserConfig สำหรับ userId นี้        
     const userConfig = await UserConfig.findOne({ userId }).populate('userId', 'username email role avatar');

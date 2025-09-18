@@ -122,7 +122,7 @@ router.get(process.env.EMAIL_CONFIRM_API || '/mailconfirm', responseWrapper(asyn
 }));
 
 // User Signup
-router.post('/signup', upload.single('avatar'), responseWrapper(async (req, res) => { // <<< ห่อด้วย responseWrapper
+router.post('/signup', upload.single('avatar'), responseWrapper(async function signup(req, res) { // <<< ห่อด้วย responseWrapper
   const username = req.body.username?.trim();
   const password = req.body.password;
   const email = req.body.email?.trim();
@@ -191,7 +191,7 @@ router.post('/signup', upload.single('avatar'), responseWrapper(async (req, res)
 }));
 
 // User Login (Authentication)
-router.post('/authenticate', responseWrapper(async (req, res) => { // <<< ห่อด้วย responseWrapper
+router.post('/authenticate', responseWrapper(async function authenticate(req, res) { // <<< ห่อด้วย responseWrapper
   const { username, password } = req.body;
   let userId = null; // สำหรับ Audit Log
 
@@ -294,7 +294,7 @@ router.get('/me',auth ,responseWrapper(async (req, res) => {
 
 
 // GET user info for profile page
-router.get('/getUserInfo',auth , responseWrapper(async (req, res) => { // <<< ถูกห่อด้วย responseWrapper
+router.get('/getUserInfo',auth , responseWrapper(async function getUserInfo(req, res) {
   const userId = req.user.userId; // ได้มาจาก token
   const user = await User.findById(userId).select('-password'); // ไม่ส่ง password กลับ
   if (!user) {
@@ -307,7 +307,7 @@ router.get('/getUserInfo',auth , responseWrapper(async (req, res) => { // <<< �
 }));
 
 // POST update user info (for profile page)
-router.post('/postUserInfo',auth , upload.single('avatar'), responseWrapper(async (req, res) => { // <<< ถูกห่อด้วย responseWrapper
+router.post('/postUserInfo',auth , upload.single('avatar'), responseWrapper(async function postUserInfo (req, res) { // <<< ถูกห่อด้วย responseWrapper
   const userId = req.user.userId;
   const avatarFile = req.file; // เก็บไฟล์ที่อัปโหลดไว้ก่อน เผื่อต้องลบถ้า Error
 
@@ -368,7 +368,7 @@ router.post('/postUserInfo',auth , upload.single('avatar'), responseWrapper(asyn
 }));
 
 // Change Password Route
-router.post('/change-password',auth , responseWrapper(async (req, res) => { // <<< ถูกห่อด้วย responseWrapper
+router.post('/change-password',auth , responseWrapper(async function changePassword(req, res) { // <<< ถูกห่อด้วย responseWrapper
   const userId = req.user.userId;
   const { oldPassword, newPassword } = req.body;
 

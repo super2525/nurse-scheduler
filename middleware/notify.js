@@ -14,7 +14,7 @@ const sendSocketNotification = async (notificationPayload, io) => {
     appLogger.warn('SOCKET_NOTIFY_ERROR', { message: 'Socket.IO instance not available to send notification.', payload: notificationPayload });
     return; // ไม่ต้องทำอะไรต่อ
   }
-  
+   
   try {
     // io.emit('eventName', data) จะส่งข้อมูลไปยังทุก Client ที่เชื่อมต่ออยู่
     // ถ้าต้องการส่งไปเฉพาะห้อง (Room) สามารถใช้ io.to('roomName').emit(...)

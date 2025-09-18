@@ -1,6 +1,34 @@
 $(function () {
-   
-  /*$("#view").load("./pages/inbox.html"); // first part to load */
+    const handleServerNotification = (payload) => {
+    // Logic การแสดง DevExpress Notify แก่ผู้ใช้
+    DevExpress.ui.notify({
+      message: `🔔 ${payload.message || 'มีการอัปเดตข้อมูล!'}`,
+      type: 'info',
+      width: 400, minHeight: 100, displayTime: 5000,
+      position: { my: 'right bottom', at: 'right bottom', offset: '-20 -20' }
+    }, { direction: 'up-push', position: 'bottom right' });
+
+    // Logic การอัปเดต UI/Auto-refresh (ตามที่คุณได้ออกแบบไว้)
+    // ... switch (payload.action) { ... } ...
+  };
+  // เริ่มการเชื่อมต่อ Socket.IO
+  window.initSocket(handleServerNotification, (socketId) => {
+        // Callback เมื่อเชื่อมต่อ Socket.IO สำเร็จ
+        console.log('index.js: Socket.IO connected with ID:', socketId);
+        // เข้าร่วม Room ตาม Role และ User ID ของตัวเอง
+        const userId = getLoggedInUserId();
+        const userRole = getLoggedInUserRole();
+        if (userId) { window.emitSocketEvent('joinRoom', `user-${userId}`); }
+        if (userRole === 'Admin' || userRole === 'Manager') { window.emitSocketEvent('joinRoom', 'adminRoom'); }
+
+        // โหลด Notification ที่ค้างอยู่จาก DB
+        loadUnreadNotifications(); // <<< ต้องมีฟังก์ชันนี้
+    }, () => {
+        // Callback เมื่อตัดการเชื่อมต่อ Socket.IO
+        console.log('index.js: Socket.IO disconnected.');
+    });
+
+  
   let $avatar;
   let isLogged = false;
 
@@ -338,19 +366,21 @@ $(function () {
                           }
                         });
                       if (response.result === "success") {
-                        localStorage.setItem("token", response.token);
+                        localStorage.setItem("token", response.data.token);
                         updateAccountButton({ username: data.username, avatar: response.avatar });
                         DevExpress.ui.notify(
                           { message: "Login successful!", type: "success" },
                           { position: "center", direction: "up-push" }
                         );
                         $("#login-form").dxPopup("instance").hide();
+                        connectSocket(); // เชื่อมต่อ Socket.IO หลังจากล็อกอินสำเร็จ
                       } else {
                         DevExpress.ui.notify(
                           { message: response.message, type: "warning" },
                           { position: "center", direction: "up-push" }
                         );
-                        localStorage.setItem("token", "");
+                        localStorage.removeItem("token");
+                        disconnectSocket(); // ตัดการเชื่อมต่อ Socket.IO ถ้ามี
                       }
                     } catch (err) {
                       DevExpress.ui.notify(
@@ -415,7 +445,7 @@ $(function () {
         width: 150,
         items: [
           { id: 1, name: "Profile" },
-          { id: 2, name: "Settings" },
+          { id: 2, name: "User Preference" },
           { id: 3, name: "Change Password"},
           { id: 4, name: "Logout" },
         ],
