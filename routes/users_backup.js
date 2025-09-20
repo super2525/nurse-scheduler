@@ -2,8 +2,7 @@ const express = require('express');
 const multer = require('multer');
 const path = require('path');
 const bcrypt = require('bcryptjs');
-const User = require('../models/usermod');
-const UserConfig = require('../models/userconfigmod');
+const User = require('../models/user');
 const nodemailer = require("nodemailer");
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
@@ -88,13 +87,13 @@ router.post('/signup', upload.single('avatar'), async (req, res) => {
 
     // ✅ ตรวจสอบ field ที่จำเป็น
     if (!username || !password || !email || !role) {
-      return res.status(400).json({ result: 'fail', message: 'Missing required fields' });
+      return res.status(400).json({ success: false , message: 'Missing required fields' });
     }
 
     // 🔍 เช็ค username/email ซ้ำ
     const existingUser = await User.findOne({ $or: [{ username }, { email }] });
     if (existingUser) {
-      return res.status(201).json({ result: 'fail', message: 'Username or Email already exists' });
+      return res.status(201).json({ success: false , message: 'Username or Email already exists' });
     }
 
     // 🔐 เข้ารหัส password
@@ -124,7 +123,7 @@ router.post('/signup', upload.single('avatar'), async (req, res) => {
     return res.status(201).json({ result: 'success', message: 'User registered! Please check your email to confirm.' });
 
   } catch (err) {
-    return  res.status(500).json({ result: 'fail', message: err.message });
+    return  res.status(500).json({ result: '', message: err.message });
   }
 });
 function generateFakeToken(length = 11) {
@@ -145,18 +144,18 @@ router.post('/authenticate', async (req, res) => {
     const user = await User.findOne({ username }).select('+password');
 
     if (!user) {
-      return res.status(200).json({ result: "fail", message: "Invalid username or password, contact your admin." });
+      return res.status(200).json({ success: false , message: "Invalid username or password, contact your admin." });
     }
 
     // ✅ ตรวจสอบสถานะการยืนยันอีเมล
     if (!user.userStatus || user.userStatus === 'Pending') {
-      return res.status(200).json({ result: "fail", message: "Please confirm your email before login." });
+      return res.status(200).json({ success: false , message: "Please confirm your email before login." });
     }
     if (user.userStatus === 'Inactive') {
-      return res.status(200).json({ result: "inactive", message: "Your account is inactive. Please contact admin." });
+      return res.status(200).json({ success: false , message: "Your account is inactive. Please contact admin." });
     }
     if (user.userStatus !== 'Active') {
-      return res.status(200).json({ result: "fail", message: "Account status invalid." });
+      return res.status(200).json({ success: false , message: "Account status invalid." });
     }
 
     // ✅ 2. ตรวจ password
@@ -179,11 +178,11 @@ router.post('/authenticate', async (req, res) => {
       { upsert: true, new: true }
     );
 
-    return res.status(200).json({result:"success", token ,avatar: user.avatar});
+    return res.status(200).json({success: true, token ,avatar: user.avatar});
 
   } catch (err) {
     console.error("Login error:", err);
-    return res.status(500).json({ result: "fail", message: err.message });
+    return res.status(500).json({ success: false, message: err.message });
   }
 });
 
@@ -242,7 +241,7 @@ router.get('/getUserInfo', auth, responseWrapper(async (req, res) => {
 
   return {
     status: 200,
-    result: "success",message:"user informations",
+    success: true,message:"user informations",
     data: user,
   };
 }));
@@ -253,7 +252,7 @@ router.post('/postUserInfo',auth, upload.single('avatar'), async (req, res) => {
     const avatar = req.file ? `/uploads/${req.file.filename}` : null;
     // 🔍 ตรวจสอบว่ามี user นี้อยู่หรือไม่
     const user = await User.findById(req.user.userId);
-    if (!user) {return res.status(404).json({ result: 'fail', message: 'User not found' });}
+    if (!user) {return res.status(404).json({ success: false , message: 'User not found' });}
 
     // ✅ อัปเดตข้อมูลผู้ใช้
     user.username = req.body.username || user.username;
@@ -273,7 +272,7 @@ router.post('/postUserInfo',auth, upload.single('avatar'), async (req, res) => {
 }
   catch (err) {
     console.error('Error updating user info:', err);
-    return res.status(500).json({ result: 'fail', message: err.message });
+    return res.status(500).json({ result: '', message: err.message });
   }
 });
 

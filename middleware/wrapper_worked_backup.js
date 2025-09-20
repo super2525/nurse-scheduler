@@ -12,7 +12,7 @@ function responseWrapper(handler) {
 
       //implement logging here
       res.status(statusCode).json({
-        result: result?.result || "success", // เพิ่มความยืดหยุ่น
+        result: result?.success || true,
         message: result?.message || "OK",
         ...responseData
       });
@@ -21,7 +21,7 @@ function responseWrapper(handler) {
       // implement error logging here 
       const isDev = process.env.NODE_ENV !== "production";
       res.status(err.statusCode || 500).json({
-        result: "fail",
+        success: false,
         message: err.message || "Internal Server Error",
         ...(isDev ? { stack: err.stack } : {})
       });

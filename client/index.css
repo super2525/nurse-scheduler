@@ -90,9 +90,9 @@ div.dx-button:nth-child(2){
   align-items: flex-start;   /* ไม่ต้องกลางจอทั้งแนวตั้ง */
 }
 #view {
-  display: flex !important;
+  /* display: flex !important;*/
   justify-content: center;
-  align-items: flex-start;
+  align-items: flex-start; 
   height: 100%;
   padding: 2rem;
   border: solid thin rgb(255, 150, 0) !important;

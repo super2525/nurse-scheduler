@@ -147,7 +147,7 @@ app.use((err, req, res, next) => {
   // ตรวจสอบว่า Response ยังไม่ได้ถูกส่งไป เพื่อป้องกัน ERR_HTTP_HEADERS_SENT
   if (!res.headersSent) {
     res.status(500).json({
-      result: "fail",
+      success: false,
       message: "Internal Server Error",
       error: process.env.NODE_ENV === 'development' ? err.stack : undefined,
     });

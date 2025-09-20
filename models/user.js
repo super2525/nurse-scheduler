@@ -1,4 +1,4 @@
-// D:\WEB_PROJ\server\models\usermod.js
+// D:\WEB_PROJ\server\models\user.js
 
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs'); // <<< เพิ่มการ require bcryptjs ที่นี่

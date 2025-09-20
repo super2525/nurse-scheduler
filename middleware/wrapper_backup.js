@@ -74,7 +74,7 @@ function responseWrapper(handler) {
 
       // === 5. ส่ง HTTP Response JSON กลับ Client ===
       res.status(statusCode).json({
-        result: handlerResponseData.result || "success",
+        result: handlerResponseData.success || true,
         message: handlerResponseData.message || "OK",
         data: handlerResponseData.data,
         ...handlerResponseData
@@ -100,7 +100,7 @@ function responseWrapper(handler) {
 
       // === ส่ง HTTP Response JSON (FAIL) กลับ Client ===
       res.status(err.statusCode || 500).json({
-        result: "fail",
+        success: false,
         message: err.message || "Internal Server Error",
         error: isDev ? err.stack : undefined,
       });

@@ -205,7 +205,7 @@ $(function () {
                       method: 'POST',
                       data: formDataToSend
                     });
-                  if (response.result === "success") {
+                  if (response.success) {
                     DevExpress.ui.notify(
                       { message: "Signup successful!", type: "success" },
                       { position: "center", direction: "up-push" }
@@ -365,7 +365,7 @@ $(function () {
                             password: data.password
                           }
                         });
-                      if (response.result === "success") {
+                      if (response.success) {
                         localStorage.setItem("token", response.data.token);
                         updateAccountButton({ username: data.username, avatar: response.avatar });
                         DevExpress.ui.notify(

@@ -24,7 +24,24 @@ function responseWrapper(handler) {
 
   return async function (req, res) {
     let logEntry = {
-      // ... (existing logEntry initialization) ...
+      // ข้อมูลผู้ใช้และ Request ที่จำเป็นสำหรับ Audit Log (เตรียมไว้ก่อน)
+      userId: req.user?.id,
+      username: req.user?.username || 'GUEST',
+      userRole: req.user?.role || 'NONE',
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'],
+      actionType: `${handlerFunctionName.toUpperCase()}_ACTION`, // Default Action Type
+      resourceType: req.baseUrl + req.route?.path || 'API_CALL', // Default Resource Type (จาก API Path)
+      resourceId: null,
+      details: {
+          method: req.method,
+          path: req.originalUrl,
+          body: process.env.NODE_ENV === 'production' ? 'Body data masked' : req.body,
+          params: req.params,
+          query: req.query
+      },
+      status: 'FAIL', // ค่า Default เป็น FAIL, จะถูกเปลี่ยนเป็น SUCCESS ถ้าสำเร็จ
+      timestamp: new Date()// ... (existing logEntry initialization) ...
     };
 
     let logThisRequest = false;
@@ -84,7 +101,7 @@ function responseWrapper(handler) {
       }
 
       res.status(statusCode).json({
-        result: handlerResponseData.result || "success",
+        success: handlerResponseData.success || true,
         message: handlerResponseData.message || "OK",
         data: handlerResponseData.data,
         ...handlerResponseData
@@ -107,7 +124,7 @@ function responseWrapper(handler) {
       });
 
       res.status(err.statusCode || 500).json({
-        result: "fail",
+        success: false,
         message: err.message || "Internal Server Error",
         error: isDev ? err.stack : undefined,
       });

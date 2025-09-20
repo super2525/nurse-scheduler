@@ -41,24 +41,12 @@ const popup = $("#changePasswordPopup").dxPopup({
 }).dxPopup("instance");
 
 // เรียก API
-function sendPasswordChange(data) {
-  
-  fetch(BASE_URL + "/users/change-password", {
+async function sendPasswordChange(data) {  
+  return await apicall("/userconfig/change-password", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(data)
-  })
-    .then((res) => res.json())
-    .then((res) => {
-      DevExpress.ui.notify(res.message, res.result === "success" ? "success" : "error", 2000);
-      if (res.result === "success") popup.hide();
-      localStorage.setItem("token", "");
-    })
-    .catch((err) => {
-      DevExpress.ui.notify("Something went wrong", "error", 2000);
-    });
+    data  
+  }, "Password changed successfully.");
+  return;
 }
   popup.show();
 });

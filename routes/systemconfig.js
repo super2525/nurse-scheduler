@@ -1,198 +1,254 @@
-// D:\WEB_PROJ\server\routes\systemconfig.js
+// D:\WEB_PROJ\server\routes\systemconfig.js (FINAL & COMPLETE System Config Routes)
+
 const express = require('express');
 const router = express.Router();
-const SystemConfig = require('../models/config');
-const auth = require('../middleware/authen');
-const responseWrapper = require('../middleware/wrapper');
-const { route } = require('./userconfig');
+const SystemConfig = require('../models/config'); // SystemConfig Model
+const auth = require('../middleware/authen'); // Authentication Middleware
+const responseWrapper = require('../middleware/wrapper'); // Response Wrapper
 
 // --- Helper function สำหรับสร้าง Custom Error ---
-// เพื่อให้ Controller/Route ใช้ throw Error ได้ง่ายขึ้น
-const createCustomError = (message, statusCode = 500) => {
+const createCustomError = (message, statusCode = 500, errorName = "APIError") => {
   const error = new Error(message);
   error.statusCode = statusCode;
+  error.name = errorName;
   return error;
 };
 
-router.get('/types', auth, responseWrapper(async function getSystemConfigTypes(req, res) {
+// =========================================================================
+// PROTECTED ROUTES: ทุก Route ในไฟล์นี้ต้องการการยืนยันตัวตน (Authentication)
+// =========================================================================
+
+router.use(auth); // ใช้ auth Middleware สำหรับทุก Route ที่อยู่ด้านล่างนี้
+
+
+// 1. GET /api/systemconfig/getTypesList
+//    - ดึงประเภท config ต่าง ๆ (สำหรับ dxSelectBox ของ Admin)
+router.get('/getTypesList', responseWrapper(async function getSystemConfigTypesList(req, res) { // <<< ตั้งชื่อฟังก์ชัน
   const configTypes = await SystemConfig.distinct('configType');
-  
-  // === NEW: Filter out ":Config" types ===
   const formattedTypes = configTypes
-    .filter(type => type && type !== 'undefined' && !type.includes(':Config')) // <<< เพิ่ม !type.includes(':Config')
+    .filter(type => type && type !== 'undefined' && !type.includes(':Config')) // Filter out ":Config" types
     .map(type => ({ value: type, text: type }));
-  // =====================================
 
   return {
     data: formattedTypes,
-    message: 'Config types fetched successfully.',
+    message: 'Config types retrieved successfully.',
     logActionType: 'SYSTEM_CONFIG_TYPES_READ',
     logResourceType: 'SystemConfig',
     logDetails: { user: req.user.username, ip: req.ip }
   };
 }));
 
-// ดึง configs ตาม type ที่เลือก
-router.get('/type/:type',auth, responseWrapper(async function getTypeByType(req, res) { 
-  const { type } = req.params; // ดึง type จาก req.params
-  const configs = await SystemConfig.find({ configType: type });
-  return { data: configs, message: `Configs for type ${type} fetched successfully.`, 
-    logActionType: 'SYSTEM_CONFIG_TYPES_READ',
+// 2. GET /api/systemconfig/getConfigsByType/:type
+//    - ดึง configs ทั้งหมดตาม configType ที่เลือก (สำหรับ dxDataGrid ของ Admin)
+router.get('/getConfigsByType/:configType', responseWrapper(async function getSystemConfigsByType(req, res) { // <<< เปลี่ยน Parameter เป็น :configType
+  const { configType } = req.params; // ดึง configType จาก req.params
+
+  if (!configType || configType.trim() === '') {
+    throw createCustomError('configType parameter is required.', 400);
+  }
+  const configs = await SystemConfig.find({ configType: configType }).sort({ configCode: 1 }); // เรียงตาม configCode
+  
+  return {
+    data: configs,
+    message: `Configs for type ${configType} retrieved successfully.`,
+    logActionType: 'SYSTEM_CONFIG_READ_BY_TYPE',
     logResourceType: 'SystemConfig',
-    logDetails: { configType:type,user: req.user.username, ip: req.ip }
+    logResourceId: configType, // resourceId คือ configType
+    logDetails: { configType, user: req.user.username, ip: req.ip } // ใช้ configType
   };
 }));
 
-// GET value + description (auto-create ถ้ายังไม่มี)
-router.get('/value/:code',auth, responseWrapper(async function  getValuebyCode(req, res) { 
-  const { code } = req.params; // ดึง code จาก req.params
-  const result = await SystemConfig.getValue(code); 
+// 3. GET /api/systemconfig/getConfigValue/:configCode
+//    - ดึงค่า configValue + description (auto-create ถ้ายังไม่มี)
+router.get('/getConfigValue/:configCode', responseWrapper(async function getSystemConfigValueByCode(req, res) { // <<< เปลี่ยน Parameter เป็น :configCode
+  const { configCode } = req.params; // ดึง configCode จาก req.params
+  const configType = req.query.configType || 'SystemSetting'; // <<< NEW: รับ configType จาก req.query
+
+  if (!configCode || configCode.trim() === '') { throw createCustomError('configCode parameter is required.', 400); } 
+  if (!configType || configType.trim() === '') { throw createCustomError('configType query parameter is required.', 400); } 
+  
+  // เรียกใช้ SystemConfig.getValue (ต้องส่ง configType ไปด้วย)
+  const result = await SystemConfig.getValue(configCode, configType, true); // true คือ autoCreate หากไม่พบ
   if (!result) {
-    throw createCustomError(`Config with code ${code} not found.`, 404);
+    throw createCustomError(`Config with code ${configCode} and type ${configType} not found.`, 404);
   }
-  return { data: { code: code, ...result }, 
-    message: `Config code ${code} fetched successfully.`,
+  return {
+    data: { configCode, configType, configValue: result.value, configDescription: result.description, valueType: result.valueType, items: result.items, required: result.required },
+    message: `Config code ${configCode} & type ${configType} retrieved successfully.`,
     logActionType: 'SYSTEM_CONFIG_VALUE_READ',
     logResourceType: 'SystemConfig',
-    logDetails: { user: req.user.username, ip: req.ip }
+    logResourceId: configCode,
+    logDetails: { configCode, configType, user: req.user.username, ip: req.ip }
   };
 }));
 
-router.get('/userConfigValue', responseWrapper(async function getUserConfigValue(req, res) { // <<< เพิ่ม Endpoint ใหม่
-  const userId = req.user.userId; // ได้มาจาก token
-  const username = req.user.username; // สำหรับ Audit Log
-  const ipAddress = req.ip;           // สำหรับ Audit Log
+// 4. GET /api/systemconfig/getItemsList/:configCode
+//    - ดึงรายการ items (auto-create ถ้ายังไม่มี)
+router.get('/getItemsList/:configCode', responseWrapper(async function getSystemConfigListItems(req, res) { // <<< เปลี่ยน Parameter เป็น :configCode
+  const { configCode } = req.params; // ดึง configCode จาก req.params
+  const configType = req.query.configType || 'SystemSetting'; // <<< NEW: รับ configType จาก req.query
 
-  // ดึงค่า config (Preference) ทั้งหมดของ User คนนี้
-  // configType จะเป็น userId:Config (เช่น "653a1b2c...:Config")
-  const userConfigValues = await SystemConfig.find({ configType: `${userId}:Config` })
-    .sort({ configCode: 1 }) // เรียงตาม configCode (ลำดับ)
-    .select('configCode configValue valueType'); // ดึงเฉพาะ field ที่จำเป็น
-
-  // แปลง Array ของ Config Objects ให้เป็น Object { prefCode: prefValue, ... }
-  // และ Parse configValue ตาม valueType
-  const formattedPreferences = userConfigValues.reduce((acc, config) => {
-      let parsedValue = config.configValue;
-      if (config.valueType === 'json') {
-          try { parsedValue = JSON.parse(config.configValue); } catch (e) { /* ... */ }
-      } else if (config.valueType === 'number') {
-          parsedValue = parseFloat(config.configValue);
-      } else if (config.valueType === 'boolean') {
-          parsedValue = config.configValue.toLowerCase() === 'true';
-      } else if (config.valueType === 'date') {
-        parsedValue = new Date(config.configValue);
-      }
-      acc[config.configCode] = parsedValue;
-      return acc; //  คืนค่า accumulator สำหรับรอบถัดไป
-  }, {});
-
+  if (!configCode || configCode.trim() === '') { throw createCustomError('configCode parameter is required.', 400); } 
+  if (!configType || configType.trim() === '') { throw createCustomError('configType query parameter is required.', 400); }   
+  
+  // เรียกใช้ SystemConfig.getListItems (ต้องส่ง configType ไปด้วย)
+  const items = await SystemConfig.getListItems(configCode, configType, true);
   return {
-    data: formattedPreferences, // ส่งเป็น Object เช่น { USER_PREF_LANGUAGE: 'th', USER_PREF_TIME_FORMAT: '24h' }
-    message: `All user config values fetched successfully.`,
-    logActionType: 'USER_CONFIG_VALUES_READ',
-    logResourceType: 'UserPreferences', // เปลี่ยน ResourceType
-    logResourceId: userId,
-    logDetails: { userId: userId, username: username, ipAddress: ipAddress }
-  };
-}));
-
-// GET list items (auto-create ถ้ายังไม่มี)
-router.get('/list/:code',auth, responseWrapper(async function getListbyCode(req, res) { 
-  const { code } = req.params; // ดึง code จาก req.params
-  const items = await SystemConfig.getListItems(code); 
-  return { data: { code: code, items: items }, 
-    message: `Config list for code ${code} fetched successfully.`,
+    data: { configCode, configType, items: items }, // <<< ส่ง configType กลับไปด้วย
+    message: `Config list for code ${configCode} & type ${configType} retrieved successfully.`,
     logActionType: 'SYSTEM_CONFIG_LIST_READ',
     logResourceType: 'SystemConfig',
-    logDetails: { user: req.user.username, ip: req.ip }
+    logResourceId: configCode,
+    logDetails: { configCode, configType, user: req.user.username, ip: req.ip }
    };
 }));
 
-// GET next running number in format yyyy-000001
-router.get('/running/:code',auth, responseWrapper(async function getRunningNo(req, res) { 
-  const { code } = req.params;
-  const next = await SystemConfig.getRunningNumber(code);
-  return { data: { code: code, running: next }, 
-    message: `Next running number for ${code} fetched.`,
+// 5. GET /api/systemconfig/getRunning/:configCode
+//    - ดึง Running Number ถัดไปใน format yyyy-000001
+router.get('/getRunning/:configCode', responseWrapper(async function getRunningNumber(req, res) { // <<< เปลี่ยน Parameter เป็น :configCode
+  const { configCode } = req.params;
+  // const configType = req.params.configType || 'RunningNumber'; // <<< รับ configType จาก req.query
+  const configType = req.query.configType || 'RunningNumber'; // <<< ควรรับจาก req.query
+
+  if (!configCode || configCode.trim() === '') { throw createCustomError('configCode parameter is required.', 400); }
+  
+  const next = await SystemConfig.getRunningNumber(configCode, configType); // <<< ส่ง configType
+  return {
+    data: { configCode, configType, running: next }, // <<< ส่ง configType กลับไปด้วย
+    message: `Next running number for ${configCode} & type ${configType} retrieved.`,
     logActionType: 'SYSTEM_CONFIG_RUNNING_READ',
     logResourceType: 'SystemConfig',
-    logDetails: { user: req.user.username, ip: req.ip }
-   };
+    logResourceId: configCode,
+    logDetails: { configCode, nextNumber: next, configType, user: req.user.username, ip: req.ip }
+  };
 }));
 
-// POST insert new config
-router.post('/insert', auth, responseWrapper(async function insertConfig(req, res) { 
-  // ตรวจสอบ req.user ว่ามีค่าหรือไม่
-  if (!req.user || !req.user.username) {
-    throw createCustomError("Authentication required: User info not available.", 401);
-  }
-  req.body.updatedBy = req.user.username ||  "unknown";
+// 6. POST /api/systemconfig/insertConfig
+//    - แทรก config ใหม่
+router.post('/insertConfig', responseWrapper(async function insertSystemConfig(req, res) { // <<< ตั้งชื่อฟังก์ชัน
+  req.body.updatedBy = req.user.username || "unknown";
   const config = await SystemConfig.insertConfig(req.body);
-  return { data: config, 
-    message: "Config inserted successfully.", 
+  console.log('req.body Data: ',req.body);
+  console.log('req.body.data Data: ',req.body.data);
+  
+  return {
+    data: config,
+    message: "Config inserted successfully.",
     statusCode: 201,
     logActionType: 'SYSTEM_CONFIG_CREATE',
     logResourceType: 'SystemConfig',
-    logDetails: { user: req.user.username, ip: req.ip }
-   };
+    logResourceId: config._id,
+    logDetails: { newConfig: req.body, createdBy: req.user.username, ip: req.ip },
+    notifyClients: true,
+    notificationLink: `/pages/systemconfig.html?type=${config.configType}&code=${config.configCode}`,
+    notificationIcon: 'wrench'
+  };
 }));
 
-// update existing config by code
-router.post('/update/:code', auth, responseWrapper(async function updateConfig(req, res)  {
-  const { code } = req.params;
+// 7. PUT /api/systemconfig/updateConfig
+//    - อัปเดต config ที่มีอยู่ (รับ configCode และ configType จาก req.body)
+router.put('/updateConfig', responseWrapper(async function updateSystemConfig(req, res) { // <<< เปลี่ยนเป็น PUT และ Path เป็น /updateConfig
+  const { configCode, configType } = req.body.data; // <<< รับ configCode และ configType จาก req.body
   req.body.updatedBy = req.user.username || "unknown";
 
-  const updated = await SystemConfig.updateConfig(code, req.body);
+  if (!configCode || configCode.trim() === '') { throw createCustomError('configCode in body is required.', 400); }
+  if (!configType || configType.trim() === '') { throw createCustomError('configType in body is required.', 400); }
+
+  const updated = await SystemConfig.updateConfig(configCode, configType, req.body);
   if (!updated) {
-    throw createCustomError(`Config with code ${code} not found for update.`, 404);
+    throw createCustomError(`Config with code ${configCode} and type ${configType} not found for update.`, 404);
   }
-  return { data: updated, 
-    message: `Config code ${code} updated successfully.`,
+  return {
+    data: updated,
+    message: `Config code ${configCode} updated successfully.`,
     logActionType: 'SYSTEM_CONFIG_UPDATE',
     logResourceType: 'SystemConfig',
-    logDetails: { user: req.user.username, ip: req.ip }
-   };
+    logResourceId: configCode,
+    logDetails: { configCode, configType, updatedFields: req.body, updatedBy: req.user.username, ip: req.ip },
+    notifyClients: true,
+    notificationLink: `/pages/systemconfig.html?type=${updated.configType}&code=${updated.configCode}`,
+    notificationIcon: 'wrench'
+  };
 }));
 
+// 8. GET /api/systemconfig/configstructure
+// Endpoint นี้จะดึงโครงสร้างของ Configs และจะสร้าง Default Structure ให้เองถ้ายังไม่มี
+router.get('/configstructure',auth, responseWrapper(async function getConfigStructure(req, res) { // <<< ใช้ชื่อเดิม /configstructure
+  const { configType } = req.query; // เช่น 'User:Config', 'SystemSetting:Config'
 
-// === NEW: GET Config Structure by configType Parameter ===
-router.post('/configstructure',auth, responseWrapper(async function getConfigStructure(req, res) { // <<< เพิ่ม Endpoint ใหม่
-  // ดึง configType จาก Query Parameter (เช่น /api/systemconfig/configstructure?configType=User:Config)
-  const { configType } = req.body;
+  if (!configType) { throw createCustomError('configType query parameter is required.', 400, "MissingParameter"); }
 
-  if (!configType) {
-    throw createCustomError('configType query parameter is required.', 400);
+  let configItemsStructure = await SystemConfig.find({ configType: configType })
+    .sort({ configCode: 1 })
+    .select('configCode configDescription configValue items required valueType');
+
+  // === 1. Logic เพื่อสร้าง Default Structure ถ้ายังไม่มี (Auto-Create) ===
+  if (!configItemsStructure || configItemsStructure.length === 0) {
+
+    let defaultStructureData = [];
+    if (configType === 'User:Config') {
+      const runningNumberPref = await SystemConfig.getRunningNumber('USER_PREF', 'RunningNumber', 'USR'); //3rd Parameter is Prefix for Running Number
+      defaultStructureData = [
+        { configCode: runningNumberPref, configDescription: "ภาษาที่ต้องการ", configType: "User:Config",
+          configValue: "1:select", valueType: "string", required: true,
+          items: [{ value: "th", label: "ไทย", status: true }, { value: "en", label: "English", status: true }]
+        },
+      ];
+      // Note: runningNumber ต้องสร้าง ID ที่ไม่ซ้ำกันสำหรับแต่ละ Preference.
+      // การใช้ .replace('USER_PREF', 'USR_FMT') เป็น workaround, อาจต้องปรับ Logic getRunningNumber
+      // ให้สร้าง Code ที่ Unique กว่านี้สำหรับแต่ละ Field หรือใช้ UUID
+    } else { // สำหรับ Config Type อื่นๆ (เช่น SystemSetting:Config, AuditRule:Config)
+      const runningNumberSys = await SystemConfig.getRunningNumber('SYS_CONF', 'RunningNumber', 'SYS'); //3rd Parameter is Prefix for Running Number
+      defaultStructureData = [
+        {
+          configCode: runningNumberSys, // รหัสชั่วคราว
+          configDescription: "Please edit configuration details",
+          configType: configType,
+          configValue: "0:string",
+          valueType: "string",
+          required: false,
+          items: []
+        }
+      ];
+    }
+
+    // ทำการ upsert Records เหล่านี้
+    const savedDefaultStructures = [];
+    for (const data of defaultStructureData) {
+      const savedConfig = await SystemConfig.findOneAndUpdate(
+        { configType: data.configType, configCode: data.configCode },
+        { $set: data, updatedBy: req.user.username || 'system_auto_create' }, // เพิ่ม updatedBy
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      );
+      savedDefaultStructures.push(savedConfig);
+    }
+    configItemsStructure = savedDefaultStructures; // ใช้ Structure ที่เพิ่งสร้าง/อัปเดต
   }
+  // =====================================================================
 
-  // ดึงโครงสร้าง config จาก SystemConfig Model
-  // ซึ่ง configType ของ SystemConfig record นั้นเองก็คือ "User:Config" หรือ "System:Config"
-  const configItemsStructure = await SystemConfig.find({ configType: configType })
-    .sort({ configCode: 1 }) // เรียงตาม configCode (ลำดับ)
-    .select('configCode configDescription configValue items required'); // เลือก field ที่ต้องการ
-
+  // === 2. Format Structure สำหรับ Frontend (ทำงานเสมอ) ===
   const formattedStructure = configItemsStructure.map(pref => {
-    // Parse configValue เพื่อดึง order, elementType, และ required
-    const [orderStr, elementType, requiredStr] = (pref.configValue || "0:string:false").split(':');
+    const [orderStr, elementType] = (pref.configValue || "0:string").split(':');
     const displayOrder = parseInt(orderStr, 10) || 0;
-    const isRequired = requiredStr === 'true';
 
     return {
-      code: pref.configCode, // ใช้ configCode เป็น Key สำหรับ form data
-      label: pref.configDescription, // Use configDescription as the label
-      elementType: elementType, // ดึงจาก configValue
-      required: isRequired, // ดึงจาก configValue
-      defaultValue: pref.configValue, // ค่า Default (ต้องระบุใน configValue หรือ field อื่น)
-      options: pref.elementType === 'select' ? pref.items.filter(item => item.status) : undefined, // ตัวเลือกสำหรับ select
-      displayOrder: displayOrder // ลำดับการแสดงผล
+      code: pref.configCode,
+      label: pref.configDescription,
+      elementType: elementType,
+      required: pref.required,
+      defaultValue: pref.configValue,
+      items: pref.items ,
+      displayOrder: displayOrder,
+      valueType: pref.valueType
     };
   });
 
-  // เรียงลำดับตาม displayOrder
   formattedStructure.sort((a, b) => a.displayOrder - b.displayOrder);
 
+  // === 3. Return Response ===
   return {
     data: formattedStructure,
-    message: `Config structure for type "${configType}" fetched successfully.`,
+    message: `Config structure for type "${configType}" retrieved successfully.`,
     logActionType: 'SYSTEM_CONFIG_STRUCTURE_READ',
     logResourceType: 'SystemConfig',
     logDetails: { configType, user: req.user.username, ip: req.ip }

@@ -4,7 +4,7 @@ module.exports = function (req, res, next) {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     return res.status(401).json({
-      result: "fail",
+      success: false,
       message: "Access denied. No token provided"
     });
   }
@@ -17,7 +17,7 @@ module.exports = function (req, res, next) {
     next();
   } catch (err) {
     return res.status(403).json({
-      result: "fail",
+      success: false,
       message: "Invalid or expired token"
     });
   }
